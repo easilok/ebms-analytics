@@ -1,0 +1,164 @@
+import datetime as dt
+import pandas as pd
+import geopandas as gpd
+import mgrs
+from ebms_analytics.processing.utils import ensure_str, trim_str
+from .ebms_api_types import TERRITORY_COLUMN_MAPPING, COMBINED_COLUMN_MAPPING, ATTRIBUTE_MAPPING, EbmsAttributeMap
+
+
+def attach_location_territory(
+    occurrences: pd.DataFrame,
+    geopackage_path='./resources/Continente_CAOP2025.gpkg',
+    province_shape_path='./resources/Províncias_Corley2015.shp',
+) -> pd.DataFrame:
+
+    if occurrences.empty:
+        return occurrences
+
+    if len(geopackage_path) == 0:
+        return occurrences
+
+    occurrences_columns = list(occurrences.columns)
+    # Portugal CAOP geopackage layer structure
+    #                           name geometry_type
+    # 0  cont_areas_administrativas       Polygon
+    # 1              cont_distritos  MultiPolygon
+    # 2             cont_freguesias  MultiPolygon
+    # 3             cont_municipios  MultiPolygon
+    # 4                  cont_nuts1  MultiPolygon
+    # 5                  cont_nuts2  MultiPolygon
+    # 6                  cont_nuts3  MultiPolygon
+    # 7                 cont_trocos    LineString
+    # 8                layer_styles          None
+    # 9             inf_fonte_troco          None
+
+    occurrences = gpd.GeoDataFrame(
+        occurrences.copy(),
+        geometry=gpd.points_from_xy(
+            occurrences['decimal_longitude'],
+            occurrences['decimal_latitude'],
+        ),
+        crs='EPSG:4326',
+    )
+
+    territory = gpd.read_file(
+        geopackage_path,
+        layer='cont_areas_administrativas',
+    )
+
+    if territory.crs is None:
+        return occurrences
+
+    occurrences = occurrences.to_crs(territory.crs)
+
+    occurrences = gpd.sjoin(
+        occurrences,
+        territory,
+        how='left',
+        predicate='within',
+    ).drop(columns='index_right', errors='ignore')
+
+    provinces = gpd.read_file(province_shape_path)
+
+    # Match coordinate systems
+    provinces = provinces.to_crs(occurrences.crs)
+
+    # Add province attributes to each occurrence
+    occurrences = gpd.sjoin(
+        occurrences,
+        provinces,
+        how='left',
+        predicate='within',
+    ).drop(columns='index_right', errors='ignore')
+
+    occurrences = occurrences.rename(columns={val: key for key, val in TERRITORY_COLUMN_MAPPING.items()})
+
+    columns_to_keep = occurrences_columns + list(TERRITORY_COLUMN_MAPPING.keys())
+    occurrences = occurrences.reindex(columns=[c for c in columns_to_keep if c in occurrences.columns])
+    occurrences['country'] = 'Portugal'
+
+    return occurrences
+
+
+def parse_ebms_occurrences(data: list[dict]):
+    m = mgrs.MGRS()
+    for occurrence in data:
+        # Get attribute values
+        for col, attr in ATTRIBUTE_MAPPING.items():
+            occurrence[col] = get_ebms_attribute(occurrence, attr)
+        # Move geo Point structure into coordinates
+        occurrence['decimal_latitude'] = float(occurrence['geo'].split(',')[0])
+        occurrence['decimal_longitude'] = float(occurrence['geo'].split(',')[1])
+        occurrence['mgrs'] = m.toMGRS(occurrence['decimal_latitude'], occurrence['decimal_longitude'])
+        # occurrence['individual_count'] = occurrence['individual_count'] or 0
+        occurrence['individual_count'] = (occurrence.get('individual_count_inside') or 0) + (
+            occurrence.get('individual_count_outside') or 0
+        )
+        occurrence['taxon_rank'] = ensure_str(occurrence['taxon_rank'], '-')
+        occurrence['family'] = ensure_str(occurrence['family'], '-')
+        occurrence['species_authorship'] = trim_str(
+            ensure_str(occurrence['species_authorship']).replace('(', '').replace(')', '')
+        )
+        occurrence['scientific_name_authorship'] = trim_str(f'({occurrence["species_authorship"]})')
+        occurrence['location'] = trim_str(occurrence['location'])
+        occurrence['recorded_by'] = trim_str(occurrence['recorded_by'])
+        occurrence['identified_by'] = trim_str(occurrence['identified_by'])
+        occurrence['validated_by'] = trim_str(occurrence['validated_by'])
+        if isinstance(occurrence['species'], str):
+            species = occurrence['species'].split(' ')
+            if len(species) > 1:
+                occurrence['epithet'] = species[1]
+                occurrence['scientific_name'] = (
+                    f'{trim_str(occurrence["species"])} {occurrence["scientific_name_authorship"]}'
+                )
+        if isinstance(occurrence['image_filename'], list):
+            occurrence['image_filename'] = [i['path'] for i in occurrence['image_filename']]
+            occurrence['image_paths'] = [
+                f'https://{occurrence["warehouse_url"]}/upload/{i}' for i in occurrence['image_filename']
+            ]
+
+        # Build event date components from that information
+        event_date = dt.date.fromisoformat(occurrence["event_date"])
+        occurrence["year"] = event_date.year
+        occurrence["month"] = event_date.month
+        occurrence["day"] = event_date.day
+
+        # Remove combined data columns to ensure clean database insertion
+        for col, _ in COMBINED_COLUMN_MAPPING.items():
+            del occurrence[col]
+    return data
+
+
+def get_ebms_attribute(occurrence: dict, attribute: EbmsAttributeMap | None):
+    """Converts an eBMS data attribute into a database column.
+
+    Example:
+
+    occurrences.attributes[].id == 133 -> "inside individual count"
+
+    """
+    if not isinstance(attribute, dict):
+        return None
+
+    attr_key = attribute.get('key')
+    attr_id = attribute.get('id')
+    default_value = attribute.get('default')
+    parser_func = attribute.get('parser')
+
+    if attr_key is None or attr_id is None:
+        return None
+
+    if attr_key not in occurrence or occurrence[attr_key] is None:
+        return default_value
+
+    for attr in occurrence[attr_key]:
+        if 'id' in attr and str(attr['id']) == str(attr_id) and 'value' in attr:
+            try:
+                if callable(parser_func):
+                    return parser_func(attr['value'])
+                return attr['value']
+            except:
+                print(f'Could not parse {attr["value"]} using {str(parser_func)}')
+                return default_value
+
+    return default_value
