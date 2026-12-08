@@ -13,6 +13,7 @@ class DbConfig(TypedDict):
     occurrence_table: str
     detail_table: str
     gbif_table: str
+    ebms_occurrence_table: str
 
 
 conflict_index_keys = {

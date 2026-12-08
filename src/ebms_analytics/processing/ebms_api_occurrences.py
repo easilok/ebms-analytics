@@ -1,3 +1,4 @@
+from typing import Callable, TypedDict
 import geopandas as gpd
 import mgrs
 import os
@@ -7,10 +8,17 @@ import sys
 import time
 from dotenv import load_dotenv
 from sqlalchemy import desc, select
-from ebms_analytics.db.utils import create_db_engine
+from ebms_analytics.db.utils import DbConfig, create_db_engine
 from ebms_analytics.db.utils import insert_into_database
 from ebms_analytics.db.models import EbmsOccurrence
 from ebms_analytics.processing.utils import ensure_str, get_obj_path, trim_str
+
+
+class EbmsAttributeMap(TypedDict):
+    key: str
+    id: int | str
+    default: str | int | None
+    parser: Callable | None
 
 
 def _get_last_registered_occurrence(config, default: str) -> str:
@@ -78,6 +86,7 @@ COLUMN_MAPPING = {
     'occurrence_id': 'id',
     'location_id': 'location.location_id',
     'location': 'location.name',
+    'verbatimLocality': 'location.name',
     'event_date': 'event.date_start',
     'recorded_by': 'event.recorded_by',
     'identified_by': 'identification.identified_by',
@@ -93,7 +102,6 @@ COLUMN_MAPPING = {
     'taxon_meaning_id': 'taxon.taxon_meaning_id',
     'life_stage': 'occurrence.life_stage',
     'individual_count': 'occurrence.individual_count',
-    'geo': 'location.point',
     'event_start': 'event.date_start',
     'event_end': 'event.date_end',
     'species_authorship': 'taxon.species_authorship',
@@ -102,6 +110,30 @@ COLUMN_MAPPING = {
     'event_id': 'event.event_id',
     'warehouse_url': 'warehouse',
     'image_filename': 'occurrence.media',
+}
+
+
+COMBINED_COLUMN_MAPPING = {
+    'geo': 'location.point',
+    'occurrence_attributes': 'occurrence.attributes',
+    'event_attributes': 'event.attributes',
+}
+
+ATTRIBUTE_MAPPING: dict[str, EbmsAttributeMap] = {
+    'individual_count_inside': {
+        'key': 'occurrence_attributes',
+        'id': 133,
+        'default': 0,
+        'parser': int,
+    },
+    'individual_count_outside': {
+        'key': 'occurrence_attributes',
+        'id': 898,
+        'default': 0,
+        'parser': int,
+    },
+    # 'event_start_time': ('event_attributes', 1385, None),
+    # 'event_end_time': ('event_attributes', 1386, None),
 }
 
 # Columns: ['id', 'dtmnfr', 'freguesia', 'tipo_area_administrativa', 'municipio', 'distrito_ilha', 'nuts3_cod', 'nuts3', 'nuts2', 'nuts1', 'area_ha', 'perimetro_km', 'geometry']
@@ -120,7 +152,7 @@ def _get_ebms_data_from_api(data: list[dict]):
     occurrences = []
     for row in data:
         occurrence = {}
-        for column, path in COLUMN_MAPPING.items():
+        for column, path in (COLUMN_MAPPING | COMBINED_COLUMN_MAPPING).items():
             occurrence[column] = get_obj_path(row['_source'], path)
         if '_id' in row:
             occurrence['occurrence_id'] = row['_id']
@@ -129,14 +161,54 @@ def _get_ebms_data_from_api(data: list[dict]):
     return occurrences
 
 
+def get_ebms_attribute(occurrence: dict | None, attribute: EbmsAttributeMap | None):
+    """Converts an eBMS data attribute into a database column.
+
+    Example:
+
+    occurrences.attributes[].id == 133 -> "inside individual count"
+
+    """
+    if not isinstance(attribute, dict):
+        return None
+
+    attr_key = attribute.get('key')
+    attr_id = attribute.get('id')
+    default_value = attribute.get('default')
+    parser_func = attribute.get('parser')
+
+    if attr_key is None or attr_id is None:
+        return None
+
+    if attr_key not in occurrence or occurrence[attr_key] is None:
+        return default_value
+
+    for attr in occurrence[attr_key]:
+        if 'id' in attr and str(attr['id']) == str(attr_id) and 'value' in attr:
+            try:
+                if callable(parser_func):
+                    return parser_func(attr['value'])
+                return attr['value']
+            except:
+                print(f'Could not parse {attr["value"]} using {str(parser_func)}')
+                return default_value
+
+    return default_value
+
+
 def parse_ebms_occurrences(data: list[dict]):
     m = mgrs.MGRS()
     for occurrence in data:
+        # Get attribute values
+        for col, attr in ATTRIBUTE_MAPPING.items():
+            occurrence[col] = get_ebms_attribute(occurrence, attr)
         occurrence['decimal_latitude'] = float(occurrence['geo'].split(',')[0])
         occurrence['decimal_longitude'] = float(occurrence['geo'].split(',')[1])
-        del occurrence['geo']
         occurrence['mgrs'] = m.toMGRS(occurrence['decimal_latitude'], occurrence['decimal_longitude'])
-        occurrence['individual_count'] = occurrence['individual_count'] or 0
+        # occurrence['individual_count'] = occurrence['individual_count'] or 0
+        occurrence['individual_count'] = (occurrence.get('individual_count_inside') or 0) + (
+            occurrence.get('individual_count_outside') or 0
+        )
         occurrence['taxon_rank'] = ensure_str(occurrence['taxon_rank'], '-')
         occurrence['family'] = ensure_str(occurrence['family'], '-')
         occurrence['species_authorship'] = trim_str(
@@ -151,12 +223,18 @@ def parse_ebms_occurrences(data: list[dict]):
             species = occurrence['species'].split(' ')
             if len(species) > 1:
                 occurrence['epithet'] = species[1]
-                occurrence['scientific_name'] = f'{trim_str(occurrence["species"])} {occurrence["scientific_name_authorship"]}'
+                occurrence['scientific_name'] = (
+                    f'{trim_str(occurrence["species"])} {occurrence["scientific_name_authorship"]}'
+                )
         if isinstance(occurrence['image_filename'], list):
             occurrence['image_filename'] = [i['path'] for i in occurrence['image_filename']]
             occurrence['image_paths'] = [
                 f'https://{occurrence["warehouse_url"]}/upload/{i}' for i in occurrence['image_filename']
             ]
+
+        # Remove combined data columns to ensure clean database insertion
+        for col, _ in COMBINED_COLUMN_MAPPING.items():
+            del occurrence[col]
     return data
 
 
@@ -227,6 +305,9 @@ def attach_location_territory(
         layer='cont_areas_administrativas',
     )
 
+    if territory.crs is None:
+        return occurrences
+
     occurrences = occurrences.to_crs(territory.crs)
 
     occurrences = gpd.sjoin(
@@ -258,11 +339,11 @@ def attach_location_territory(
     return occurrences
 
 
-def persist_ebms_occurrences(data: pd.DataFrame, db_config: dict[str, any]):
+def persist_ebms_occurrences(data: pd.DataFrame, db_config: DbConfig):
     insert_into_database(data, db_config, db_config['ebms_occurrence_table'])
 
 
-def import_ebms_occurrences(db_config: dict[str, any]):
+def import_ebms_occurrences(db_config: DbConfig):
     last_updated_at = '1970-01-01'
     total = sys.maxsize
     inserted = 0
