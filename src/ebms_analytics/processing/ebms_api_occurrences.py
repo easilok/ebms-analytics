@@ -86,7 +86,7 @@ COLUMN_MAPPING = {
     'occurrence_id': 'id',
     'location_id': 'location.location_id',
     'location': 'location.name',
-    'verbatimLocality': 'location.name',
+    'verbatim_locality': 'location.name',
     'event_date': 'event.date_start',
     'recorded_by': 'event.recorded_by',
     'identified_by': 'identification.identified_by',
