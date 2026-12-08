@@ -154,8 +154,7 @@ def _get_ebms_data_from_api(data: list[dict]):
         occurrence = {}
         for column, path in (COLUMN_MAPPING | COMBINED_COLUMN_MAPPING).items():
             occurrence[column] = get_obj_path(row['_source'], path)
-        if '_id' in row:
-            occurrence['occurrence_id'] = row['_id']
+        occurrence['ebms_id'] = row['_id']
         occurrences.append(occurrence)
 
     return occurrences

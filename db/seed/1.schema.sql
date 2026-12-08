@@ -120,7 +120,8 @@ CREATE TABLE gbif_occurrence (
 
 CREATE TABLE ebms_occurrence (
     "id"  BIGSERIAL PRIMARY KEY,
-    "occurrence_id" VARCHAR(255) NOT NULL UNIQUE,
+    "ebms_id" VARCHAR(255) NOT NULL UNIQUE,
+    "occurrence_id" BIGINT NOT NULL UNIQUE,
     "location" VARCHAR(255),
     "verbatim_locality" VARCHAR(255),
     "location_id" INTEGER,
