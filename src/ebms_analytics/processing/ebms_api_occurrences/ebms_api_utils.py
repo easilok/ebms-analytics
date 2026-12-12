@@ -3,7 +3,16 @@ import pandas as pd
 import geopandas as gpd
 import mgrs
 from ebms_analytics.processing.utils import ensure_str, trim_str
-from .ebms_api_types import TERRITORY_COLUMN_MAPPING, COMBINED_COLUMN_MAPPING, ATTRIBUTE_MAPPING, EbmsAttributeMap
+from .ebms_api_types import (
+    ATTRIBUTE_MAPPING,
+    COMBINED_COLUMN_MAPPING,
+    TERRITORY_COLUMN_MAPPING,
+    EbmsAttributeMap,
+)
+from .ebms_api_data_cleaning import (
+    PEOPLE_COLUMN_MAPPING,
+    get_clean_name,
+)
 
 
 def attach_location_territory(
@@ -101,9 +110,9 @@ def parse_ebms_occurrences(data: list[dict]):
         )
         occurrence['scientific_name_authorship'] = trim_str(f'({occurrence["species_authorship"]})')
         occurrence['location'] = trim_str(occurrence['location'])
-        occurrence['recorded_by'] = trim_str(occurrence['recorded_by'])
-        occurrence['identified_by'] = trim_str(occurrence['identified_by'])
-        occurrence['validated_by'] = trim_str(occurrence['validated_by'])
+        # Trim contributor names and swap the ones found in the people map
+        for column, is_clean_column in PEOPLE_COLUMN_MAPPING.items():
+            occurrence[column], occurrence[is_clean_column] = get_clean_name(trim_str(occurrence[column]))
         if isinstance(occurrence['species'], str):
             species = occurrence['species'].split(' ')
             if len(species) > 1:
@@ -118,10 +127,10 @@ def parse_ebms_occurrences(data: list[dict]):
             ]
 
         # Build event date components from that information
-        event_date = dt.date.fromisoformat(occurrence["event_date"])
-        occurrence["year"] = event_date.year
-        occurrence["month"] = event_date.month
-        occurrence["day"] = event_date.day
+        event_date = dt.date.fromisoformat(occurrence['event_date'])
+        occurrence['year'] = event_date.year
+        occurrence['month'] = event_date.month
+        occurrence['day'] = event_date.day
 
         # Remove combined data columns to ensure clean database insertion
         for col, _ in COMBINED_COLUMN_MAPPING.items():

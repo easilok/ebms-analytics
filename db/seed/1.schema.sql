@@ -133,8 +133,11 @@ CREATE TABLE ebms_occurrence (
     "locality" VARCHAR(255),
     "event_date" DATE NOT NULL,
     "recorded_by" VARCHAR(255) NOT NULL,
+    "is_clean_recorded_by" BOOLEAN NOT NULL DEFAULT FALSE,
     "identified_by" VARCHAR(255),
+    "is_clean_identified_by" BOOLEAN NOT NULL DEFAULT FALSE,
     "validated_by" VARCHAR(255),
+    "is_clean_validated_by" BOOLEAN NOT NULL DEFAULT FALSE,
     "identification_verification_status" VARCHAR(5),
     "release_status" VARCHAR(5),
     "epithet" VARCHAR(255),
@@ -159,6 +162,7 @@ CREATE TABLE ebms_occurrence (
     "scientific_name_authorship" VARCHAR(255),
     "year" INTEGER NOT NULL,
     "month" INTEGER NOT NULL,
+    "day" INTEGER NOT NULL,
     "event_id" INTEGER NOT NULL,
     is_station BOOLEAN GENERATED ALWAYS AS (
         CASE WHEN location IS NULL
