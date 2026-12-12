@@ -122,6 +122,7 @@ CREATE TABLE ebms_occurrence (
     "id"  BIGSERIAL PRIMARY KEY,
     "ebms_id" VARCHAR(255) NOT NULL UNIQUE,
     "occurrence_id" BIGINT NOT NULL UNIQUE,
+    "modified" timestamp,
     "location" VARCHAR(255),
     "verbatim_locality" VARCHAR(255),
     "location_id" INTEGER,
