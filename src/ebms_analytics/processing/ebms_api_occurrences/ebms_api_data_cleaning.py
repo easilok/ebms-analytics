@@ -21,3 +21,16 @@ def get_clean_name(value: str | None) -> tuple[str | None, bool]:
         return value, False
 
     return clean_value, True
+
+@lru_cache
+def load_remark_mapping(path: str = './resources/ebms_data_cleaning_remarks.csv') -> dict[str, str]:
+    """Loads the raw -> clean person name map."""
+    return pd.read_csv(path, dtype=str).set_index('Input')['Output'].to_dict()
+
+def get_clean_remark(value: str | None) -> tuple[str | None, bool]:
+    """Maps a raw person name into its clean value, flagging whether it was mapped."""
+    clean_value = load_remark_mapping().get(value) if isinstance(value, str) else None
+    if clean_value is None:
+        return None, False
+
+    return clean_value, True

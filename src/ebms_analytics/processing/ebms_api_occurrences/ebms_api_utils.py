@@ -12,6 +12,7 @@ from .ebms_api_types import (
 from .ebms_api_data_cleaning import (
     PEOPLE_COLUMN_MAPPING,
     get_clean_name,
+    get_clean_remark,
 )
 
 
@@ -120,6 +121,7 @@ def parse_ebms_occurrences(data: list[dict]):
                 occurrence['scientific_name'] = (
                     f'{trim_str(occurrence["species"])} {occurrence["scientific_name_authorship"]}'
                 )
+        occurrence['identification_remarks'], _ = get_clean_remark(occurrence['identification_remarks'])
         if isinstance(occurrence['image_filename'], list):
             occurrence['image_filename'] = [i['path'] for i in occurrence['image_filename']]
             occurrence['image_paths'] = [

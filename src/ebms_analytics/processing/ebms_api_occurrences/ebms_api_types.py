@@ -29,6 +29,7 @@ COLUMN_MAPPING = {
     'taxon_meaning_id': 'taxon.taxon_meaning_id',
     'life_stage': 'occurrence.life_stage',
     'individual_count': 'occurrence.individual_count',
+    'identification_remarks': 'occurrence.occurrence_remarks',
     'event_start': 'event.date_start',
     'event_end': 'event.date_end',
     'species_authorship': 'taxon.species_authorship',

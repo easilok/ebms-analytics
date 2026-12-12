@@ -151,6 +151,7 @@ CREATE TABLE ebms_occurrence (
     "taxon_rank" VARCHAR(100) NOT NULL DEFAULT '-',
     "taxon_meaning_id" INTEGER,
     "life_stage" VARCHAR(100),
+    "identification_remarks" VARCHAR(255),
     "individual_count" INTEGER NOT NULL DEFAULT 0,
     "individual_count_inside" INTEGER NOT NULL DEFAULT 0,
     "individual_count_outside" INTEGER NOT NULL DEFAULT 0,
