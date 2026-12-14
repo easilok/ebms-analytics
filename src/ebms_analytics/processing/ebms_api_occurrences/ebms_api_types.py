@@ -60,8 +60,18 @@ ATTRIBUTE_MAPPING: dict[str, EbmsAttributeMap] = {
         'default': 0,
         'parser': int,
     },
-    # 'event_start_time': ('event_attributes', 1385, None),
-    # 'event_end_time': ('event_attributes', 1386, None),
+    'event_start_time': {
+        'key': 'event_attributes',
+        'id': 1385,
+        'default': None,
+        'parser': str, # TODO: ensure a time format
+    },
+    'event_end_time': {
+        'key': 'event_attributes',
+        'id': 1386,
+        'default': None,
+        'parser': str, # TODO: ensure a time format
+    },
 }
 
 # Columns: ['id', 'dtmnfr', 'freguesia', 'tipo_area_administrativa', 'municipio', 'distrito_ilha', 'nuts3_cod', 'nuts3', 'nuts2', 'nuts1', 'area_ha', 'perimetro_km', 'geometry']

@@ -16,6 +16,29 @@ from .ebms_api_data_cleaning import (
 )
 
 
+def get_event_interval(event_date: dt.datetime | str, start_time: str | None, end_time: str | None):
+    if start_time is None or len(start_time) == 0 or end_time is None or len(end_time) == 0:
+        return (None, None)
+    event_date_str = event_date
+    if isinstance(event_date, dt.datetime):
+        event_date_str = event_date.isoformat()
+    start = dt.datetime.fromisoformat(f'{event_date_str} {start_time}')
+    end = dt.datetime.fromisoformat(f'{event_date_str} {end_time}')
+    if end < start:
+        end += dt.timedelta(days=1)
+
+    return (start, end)
+
+def get_event_effort(start: dt.datetime | None, end: dt.datetime | None):
+    if start is None or end is None:
+        return None
+    delta_seconds = (end - start).seconds
+    hours = delta_seconds // 3600
+    minutes = (delta_seconds % 3600) // 60
+
+    return f"{hours} hours and {minutes} minutes of sampling time"
+
+
 def attach_location_territory(
     occurrences: pd.DataFrame,
     geopackage_path='./resources/Continente_CAOP2025.gpkg',
@@ -133,6 +156,12 @@ def parse_ebms_occurrences(data: list[dict]):
         occurrence['year'] = event_date.year
         occurrence['month'] = event_date.month
         occurrence['day'] = event_date.day
+        occurrence['event_start'], occurrence['event_end'] = get_event_interval(
+            occurrence['event_date'],
+            occurrence['event_start_time'],
+            occurrence['event_end_time'],
+        )
+        occurrence['sampling_effort'] = get_event_effort(occurrence['event_start'], occurrence['event_end'])
 
         # Remove combined data columns to ensure clean database insertion
         for col, _ in COMBINED_COLUMN_MAPPING.items():
