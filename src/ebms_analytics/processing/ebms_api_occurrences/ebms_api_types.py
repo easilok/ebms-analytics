@@ -20,6 +20,7 @@ COLUMN_MAPPING = {
     'identification_verification_status': 'identification.verification_status',
     'release_status': 'metadata.release_status',
     'modified': 'metadata.updated_on',
+    'survey': 'metadata.survey.title',
     'genus': 'taxon.genus',
     'species': 'taxon.species',
     'species_name': 'taxon.accepted_name',

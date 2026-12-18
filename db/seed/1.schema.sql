@@ -123,6 +123,7 @@ CREATE TABLE ebms_occurrence (
     "ebms_id" VARCHAR(255) NOT NULL UNIQUE,
     "occurrence_id" BIGINT NOT NULL UNIQUE,
     "modified" timestamp,
+    "survey" VARCHAR(255),
     "location" VARCHAR(255),
     "verbatim_locality" VARCHAR(255),
     "location_id" INTEGER,
