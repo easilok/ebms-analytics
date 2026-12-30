@@ -146,6 +146,8 @@ CREATE TABLE ebms_occurrence (
     "genus" VARCHAR(255),
     "species" VARCHAR(255),
     "species_name" VARCHAR(255),
+    "ebms_species_name" VARCHAR(255),
+    "is_clean_species" BOOLEAN NOT NULL DEFAULT FALSE,
     "scientific_name" VARCHAR(255),
     "family" VARCHAR(255) NOT NULL DEFAULT '-',
     "subfamily" VARCHAR(255),

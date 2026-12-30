@@ -23,6 +23,7 @@ COLUMN_MAPPING = {
     'survey': 'metadata.survey.title',
     'genus': 'taxon.genus',
     'species': 'taxon.species',
+    'ebms_species_name': 'taxon.accepted_name',
     'species_name': 'taxon.accepted_name',
     'family': 'taxon.family',
     'subfamily': 'taxon.subfamily',

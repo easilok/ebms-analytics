@@ -13,6 +13,7 @@ from .ebms_api_data_cleaning import (
     PEOPLE_COLUMN_MAPPING,
     get_clean_name,
     get_clean_remark,
+    get_clean_species,
 )
 
 
@@ -137,7 +138,13 @@ def parse_ebms_occurrences(data: list[dict]):
         # Trim contributor names and swap the ones found in the people map
         for column, is_clean_column in PEOPLE_COLUMN_MAPPING.items():
             occurrence[column], occurrence[is_clean_column] = get_clean_name(trim_str(occurrence[column]))
-        if isinstance(occurrence['species'], str):
+        # Clean species data from the species clean map, falling back to ingested eBMS values
+        occurrence['ebms_species_name'] = trim_str(occurrence['ebms_species_name'])
+        occurrence['species_name'] = occurrence['ebms_species_name']
+        clean_species, occurrence['is_clean_species'] = get_clean_species(occurrence['ebms_species_name'])
+        if clean_species is not None:
+            occurrence.update(clean_species)
+        elif isinstance(occurrence['species'], str):
             species = occurrence['species'].split(' ')
             if len(species) > 1:
                 occurrence['epithet'] = species[1]
